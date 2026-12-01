@@ -94,6 +94,30 @@ describe("typing helper", () => {
     expect(el.value).toBe("मेळा ");
   });
 
+  it("types Hindi in a lang=\"hi\" field, with Hindi wording", () => {
+    const el = field(`<input lang="hi">`);
+    type(el, "laRkaa");
+    expect(document.querySelector(".mp-list")?.getAttribute("aria-label")).toBe("Hindi spellings");
+    type(el, " guru ");
+    expect(el.value).toBe("लड़का गुरु ");
+  });
+
+  it("reads lang=\"hi-IN\" on a parent, and keeps ~ as part of the word", () => {
+    const el = field(`<form lang="hi-IN"><textarea></textarea></form>`);
+    type(el, "maa~ ");
+    expect(el.value).toBe("माँ ");
+  });
+
+  it("Ctrl+M boxes use the default language you choose", () => {
+    detach();
+    detach = attachMarathiTyping({ defaultLanguage: "hi" });
+    const el = field(`<input>`);
+    key(el, "m", { ctrlKey: true });
+    expect(document.querySelector(".mp-note")?.textContent).toContain("Hindi typing is on");
+    type(el, "zaroor ");
+    expect(el.value).toBe("ज़रूर ");
+  });
+
   it("detaching removes the helper", () => {
     detach();
     expect(document.querySelector(".mp-box")).toBeNull();

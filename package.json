@@ -1,15 +1,17 @@
 {
   "name": "marathi-phonetic",
-  "version": "0.1.1",
-  "description": "Type Marathi in English letters: deepak → दीपक. A small, dependency-free phonetic Devanagari converter and typing helper for any web page, with an optional React component.",
+  "version": "0.2.0",
+  "description": "Type Marathi or Hindi in English letters: deepak → दीपक. A small, dependency-free phonetic Devanagari converter and typing helper for any web page, with an optional React component.",
   "keywords": [
     "marathi",
+    "hindi",
     "devanagari",
     "transliteration",
     "phonetic",
     "input",
     "keyboard",
     "मराठी",
+    "हिंदी",
     "react"
   ],
   "author": "aideepakingwale",

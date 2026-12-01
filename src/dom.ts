@@ -8,13 +8,14 @@
 //   Backspace straight after a conversion brings the English back.
 // Devanagari typed directly is never changed, and pasted text is left alone.
 
-import { suggestions as defaultSuggestions } from "./core";
+import { LANGUAGES, suggestions as defaultSuggestions, type Lang } from "./core";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 type Word = { start: number; end: number; text: string };
 
 export type MarathiTypingLabels = {
-  hint: string; // shown in a Marathi field before typing
+  // {language} is replaced with the field's language, e.g. "Marathi" or "Hindi".
+  hint: string; // shown in a Marathi or Hindi field before typing
   hintSwitchedOn: string; // shown in a box switched on with Ctrl+M
   off: string;
   turnOn: string;
@@ -31,8 +32,15 @@ export type MarathiTypingLabels = {
 export type MarathiTypingOptions = {
   /** Where to listen. Default: the whole document. */
   root?: Document | HTMLElement;
-  /** Which fields are Marathi by default. Default: the field or a parent has lang="mr". */
+  /**
+   * Which language a field types in, or null for an ordinary field.
+   * Default: from lang="mr" or lang="hi" (also "mr-IN", "hi-IN") on the field or a parent.
+   */
+  fieldLanguage?: (el: HTMLInputElement | HTMLTextAreaElement) => Lang | null;
+  /** Older option: fields for which this returns true type Marathi. Use fieldLanguage instead. */
   isMarathiField?: (el: HTMLInputElement | HTMLTextAreaElement) => boolean;
+  /** The language for boxes switched on with Ctrl+M. Default "mr". */
+  defaultLanguage?: Lang;
   /** Let Ctrl+M switch any other text box to Marathi. Default true. */
   allowAnyField?: boolean;
   /** The letter used with Ctrl (or ⌘) to switch. Default "m". Set false to turn the shortcut off. */
@@ -44,15 +52,15 @@ export type MarathiTypingOptions = {
   /** Add the default styles to the page. Default true. Restyle with the --mp-* CSS variables or the .mp-* classes. */
   injectStyles?: boolean;
   /** Replace the spelling suggestions, e.g. to add a dictionary. Default: the built-in rules. */
-  suggest?: (word: string) => string[];
+  suggest?: (word: string, lang: Lang) => string[];
   /** Change the wording, e.g. to translate it. */
   labels?: Partial<MarathiTypingLabels>;
 };
 
 const DEFAULT_LABELS: MarathiTypingLabels = {
-  hint: "Type Marathi in English letters: deepak → दीपक",
-  hintSwitchedOn: "Marathi typing is on in this box: deepak → दीपक",
-  off: "Marathi typing is off",
+  hint: "Type {language} in English letters: deepak → दीपक",
+  hintSwitchedOn: "{language} typing is on in this box: deepak → दीपक",
+  off: "{language} typing is off",
   turnOn: "Turn on",
   turnOff: "Turn off",
   backToEnglish: "Back to English",
@@ -61,7 +69,7 @@ const DEFAULT_LABELS: MarathiTypingLabels = {
   keepEnglish: "Esc keep English",
   whichLetters: "Which letters?",
   hideLetters: "Hide letters",
-  listLabel: "Marathi spellings",
+  listLabel: "{language} spellings",
 };
 
 const BOUNDARY = /^[\s,.;:!?)\]}"'\-/]$/;
@@ -83,11 +91,20 @@ border:1px solid var(--mp-border,#e3d3a8);border-radius:var(--mp-radius,12px);bo
 .mp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 `;
 
-const HELP = `<p><b>Hard sounds use capitals:</b> T ट · Th ठ · D ड · Dh ढ · N ण · L ळ · Sh ष</p>
-<p><b>Long vowels:</b> aa ा · ee ी · oo ू · e े · ai ै · o ो · au ौ · O ॉ</p>
-<p><b>Others:</b> x क्ष · dny ज्ञ · M ं · H ः · kRu कृ · z झ</p>
-<p style="opacity:.8">paaNee → पाणी · poLee → पोळी · maraaThee → मराठी</p>`;
-const HELP_ANY_FIELD = `<p style="opacity:.8">Tip: press Ctrl+M in any other text box to type Marathi there too.</p>`;
+const HELP_HARD: Record<Lang, string> = {
+  mr: `<p><b>Hard sounds use capitals:</b> T ट · Th ठ · D ड · Dh ढ · N ण · L ळ · Sh ष</p>`,
+  hi: `<p><b>Hard sounds use capitals:</b> T ट · Th ठ · D ड · Dh ढ · N ण · Sh ष · R ड़ · Rh ढ़</p>`,
+};
+const HELP_EXAMPLES: Record<Lang, string> = {
+  mr: `<p><b>Others:</b> x क्ष · dny ज्ञ · M ं · H ः · ~ ँ · kRu कृ · z झ</p>
+<p style="opacity:.8">paaNee → पाणी · poLee → पोळी · maraaThee → मराठी</p>`,
+  hi: `<p><b>Others:</b> z ज़ · f फ़ · q क़ · x क्ष · dny ज्ञ · M ं · ~ ँ · kRu कृ</p>
+<p style="opacity:.8">namaste → नमस्ते · laRkaa → लड़का · maa~ → माँ · hindee → हिंदी</p>`,
+};
+const HELP_VOWELS = `
+<p><b>Long vowels:</b> aa ा · ee ी · oo ू · e े · ai ै · o ो · au ौ · O ॉ</p>`;
+const helpHtml = (lang: Lang) => HELP_HARD[lang] + HELP_VOWELS + HELP_EXAMPLES[lang];
+const HELP_ANY_FIELD = (lang: Lang) => `<p style="opacity:.8">Tip: press Ctrl+M in any other text box to type ${LANGUAGES[lang].name} there too.</p>`;
 
 function isTextField(el: EventTarget | null): el is Field {
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return false;
@@ -95,14 +112,17 @@ function isTextField(el: EventTarget | null): el is Field {
   return !el.readOnly && !el.disabled;
 }
 
-const byLang = (el: Field) => el.closest("[lang]")?.getAttribute("lang") === "mr";
+function byLang(el: Field): Lang | null {
+  const v = (el.closest("[lang]")?.getAttribute("lang") ?? "").toLowerCase();
+  return v === "mr" || v.startsWith("mr-") ? "mr" : v === "hi" || v.startsWith("hi-") ? "hi" : null;
+}
 
 /** The English-letter word just before the caret, if the caret is at its end. */
 function wordAtCaret(el: Field): Word | null {
   const caret = el.selectionStart ?? 0;
   if (caret !== (el.selectionEnd ?? caret)) return null;
-  const m = el.value.slice(0, caret).match(/[A-Za-z]+$/);
-  if (!m || /[A-Za-z]/.test(el.value[caret] ?? "")) return null;
+  const m = el.value.slice(0, caret).match(/[A-Za-z~]+$/);
+  if (!m || /[A-Za-z~]/.test(el.value[caret] ?? "")) return null;
   return { start: caret - m[0].length, end: caret, text: m[0] };
 }
 
@@ -151,10 +171,18 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 }
 
 /** Turns on phonetic Marathi typing. Returns a function that turns it off again. */
+export type { Lang } from "./core";
+
 export function attachMarathiTyping(options: MarathiTypingOptions = {}): () => void {
   if (typeof document === "undefined") return () => {};
   const root = options.root ?? document;
-  const isMarathi = (f: Field) => (options.isMarathiField ?? byLang)(f);
+  const defaultLang: Lang = options.defaultLanguage ?? "mr";
+  /** The field's own language (lang="mr" / "hi"), or null for an ordinary field. */
+  const fieldLang = (f: Field): Lang | null =>
+    options.fieldLanguage ? options.fieldLanguage(f) : options.isMarathiField ? (options.isMarathiField(f) ? "mr" : null) : byLang(f);
+  const isMarathi = (f: Field) => fieldLang(f) !== null; // a Marathi or Hindi field
+  const langOf = (f: Field): Lang => fieldLang(f) ?? defaultLang;
+  const fill = (text: string, f: Field) => text.split("{language}").join(LANGUAGES[langOf(f)].name);
   const allowAny = options.allowAnyField ?? true;
   const toggleKey = options.toggleKey === undefined ? "m" : options.toggleKey;
   const storageKey = options.storageKey === undefined ? "mr-typing" : options.storageKey;
@@ -209,7 +237,7 @@ export function attachMarathiTyping(options: MarathiTypingOptions = {}): () => v
       row.append(el("span", "mp-word", `${word!.text} →`));
       const list = el("ul", "mp-list");
       list.setAttribute("role", "listbox");
-      list.setAttribute("aria-label", L.listLabel);
+      list.setAttribute("aria-label", fill(L.listLabel, field));
       opts.forEach((o, i) => {
         const li = el("li");
         li.setAttribute("role", "presentation");
@@ -230,7 +258,7 @@ export function attachMarathiTyping(options: MarathiTypingOptions = {}): () => v
       box.append(row);
     } else {
       const row = el("div", "mp-row");
-      row.append(el("span", "mp-note", !on ? L.off : marathiField ? L.hint : L.hintSwitchedOn));
+      row.append(el("span", "mp-note", fill(!on ? L.off : marathiField ? L.hint : L.hintSwitchedOn, field)));
       const t = el("button", "mp-link", `${!on ? L.turnOn : marathiField ? L.turnOff : L.backToEnglish}${toggleKey ? ` (Ctrl+${toggleKey.toUpperCase()})` : ""}`);
       t.type = "button";
       t.tabIndex = -1;
@@ -246,7 +274,7 @@ export function attachMarathiTyping(options: MarathiTypingOptions = {}): () => v
       box.append(row);
       if (on && help) {
         const d = el("div", "mp-help");
-        d.innerHTML = HELP + (allowAny ? HELP_ANY_FIELD : ""); // fixed text, no user input
+        d.innerHTML = helpHtml(langOf(field)) + (allowAny ? HELP_ANY_FIELD(defaultLang) : ""); // fixed text, no user input
         box.append(d);
       }
     }
@@ -277,7 +305,7 @@ export function attachMarathiTyping(options: MarathiTypingOptions = {}): () => v
     else {
       if (dismissedAt !== null && dismissedAt !== w.start) dismissedAt = null;
       word = w;
-      opts = suggest(w.text);
+      opts = suggest(w.text, langOf(f));
       sel = 0;
     }
     render();

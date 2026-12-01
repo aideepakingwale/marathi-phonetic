@@ -1,8 +1,8 @@
 # marathi-phonetic
 
-Type Marathi in English letters: **deepak → दीपक**.
+Type Marathi or Hindi in English letters: **deepak → दीपक**, **laRkaa → लड़का**.
 
-A small, dependency-free phonetic converter for Devanagari Marathi, and a typing helper you can add to any web page: plain HTML, WordPress, React, Next.js. It runs in the browser, sends nothing anywhere and needs no dictionary download.
+A small, dependency-free phonetic converter for Devanagari (Marathi and Hindi), and a typing helper you can add to any web page: plain HTML, WordPress, React, Next.js. It runs in the browser, sends nothing anywhere and needs no dictionary download.
 
 ## Install
 
@@ -12,7 +12,7 @@ npm install github:aideepakingwale/marathi-phonetic
 
 ## Use it on a web page
 
-Mark Marathi fields with `lang="mr"` (on the field or any parent), then turn the helper on once:
+Mark Marathi fields with `lang="mr"` and Hindi fields with `lang="hi"` (on the field or any parent; `mr-IN` and `hi-IN` work too), then turn the helper on once:
 
 ```js
 import { attachMarathiTyping } from "marathi-phonetic/dom";
@@ -22,6 +22,7 @@ const detach = attachMarathiTyping(); // call detach() to turn it off
 
 ```html
 <input name="nameMr" lang="mr">
+<textarea name="aboutHi" lang="hi"></textarea>
 ```
 
 ### React and Next.js
@@ -64,9 +65,25 @@ Devanagari typed directly is never changed, and pasted text is left alone. In a 
 | ं ः ृ | `M`, `H`, `Ru` | `kRuShNa` → कृष्ण |
 | झ फ व | `z` or `jh`, `f` or `ph`, `v` or `w` | |
 
+### Hindi
+
+Hindi uses the same letters, plus:
+
+| Want | Type | Example |
+|---|---|---|
+| ज़ फ़ क़ | `z f q` | `zaroor` → ज़रूर, `film` → फ़िल्म |
+| ड़ ढ़ | `R Rh` | `laRkaa` → लड़का, `paRhnaa` → पढ़ना |
+| ँ | `~` | `maa~` → माँ, `kahaa~` → कहाँ |
+| ल | `L` also gives ल (Hindi has no ळ) | |
+
+In Hindi a word-final `i` is written long (`ki` → की, `laRki` → लड़की); ↓ offers the short form for words like पति. A final `u` stays short (`guru` → गुरु). The suggestions also offer ज/फ without the dot (जरूर).
+
+### Marathi
+
 Marathi spelling rules are built in:
 - **Anusvara:** `n`/`m` before another consonant becomes ं (`chandan` → चंदन, `sankraant` → संक्रांत). The exceptions are before n, m, y, r, l, v and h (`anna` → अन्न, `kanyaa` → कन्या).
 - **Long final vowels:** a word-final `i` or `u` is written long (`mi` → मी, `tu` → तू, `aai` → आई).
+- **`z` is झ** (`zakaas` → झकास), as Marathi speakers usually type it.
 - **Names:** a capital at the start of a name is read as an ordinary letter (`Deepak` → दीपक). The hard-sound spelling (डीपक) is offered second.
 
 It converts letter by letter, with no dictionary, so it is predictable. Type `namaskaar` for नमस्कार; plain `namaskar` gives नमस्कर.
@@ -78,8 +95,10 @@ Works anywhere, including on a server:
 ```js
 import { transliterate, suggestions } from "marathi-phonetic";
 
-transliterate("guDhee paaDavaa 2027"); // "गुढी पाडवा 2027"
-suggestions("Deepak");                  // ["दीपक", "डीपक"]
+transliterate("guDhee paaDavaa 2027");          // "गुढी पाडवा 2027"   (Marathi is the default)
+transliterate("meraa naam Deepak hai", "hi");    // "मेरा नाम दीपक है"
+suggestions("Deepak");                           // ["दीपक", "डीपक"]
+suggestions("pati", "hi");                       // ["पती", "पति"]
 ```
 
 ## Options
@@ -87,14 +106,15 @@ suggestions("Deepak");                  // ["दीपक", "डीपक"]
 ```ts
 attachMarathiTyping({
   root: document,                   // where to listen
-  isMarathiField: (el) => el.closest("[lang]")?.getAttribute("lang") === "mr",
-  allowAnyField: true,              // Ctrl+M can switch any text box to Marathi
+  fieldLanguage: (el) => "mr" | "hi" | null,  // default: from lang="mr" / lang="hi"
+  defaultLanguage: "mr",            // the language for boxes switched on with Ctrl+M
+  allowAnyField: true,              // Ctrl+M can switch any text box to Marathi or Hindi
   toggleKey: "m",                   // Ctrl/⌘ + this key; false turns the shortcut off
   storageKey: "mr-typing",          // remembers on/off in localStorage; null to not remember
   showHint: true,                   // short hint when a Marathi field is focused
   injectStyles: true,               // add the default look
-  suggest: (word) => [...],         // replace the spellings, e.g. to add a dictionary
-  labels: { hint: "…" },            // change or translate any wording
+  suggest: (word, lang) => [...],   // replace the spellings, e.g. to add a dictionary
+  labels: { hint: "…" },            // change or translate any wording; {language} becomes "Marathi" or "Hindi"
 });
 ```
 

@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { attachMarathiTyping, type MarathiTypingOptions } from "./dom";
 
 export type { MarathiTypingOptions, MarathiTypingLabels } from "./dom";
+export type { Lang } from "./core";
 
 /** Turns on phonetic Marathi typing while the component is on the page. Options are read when it mounts. */
 export function useMarathiTyping(options: MarathiTypingOptions = {}) {
